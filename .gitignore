@@ -1,0 +1,8 @@
+<CodeBlock language="text" editable>
+venv/
+__pycache__/
+*.py[cod]
+.streamlit/secrets.toml
+.env
+.DS_Store
+</CodeBlock>
