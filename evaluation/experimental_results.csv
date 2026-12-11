@@ -1,0 +1,13 @@
+Scenario,Failed Nodes,Algorithm,Execution Time (s),Pareto Solutions,Valid Pareto Solutions,Selected Route Valid,Selected Route
+1,H,NSGA-II,0.7785,2,2,True,S -> B -> E -> G -> J -> T
+1,H,MOPSO,3.8511,2,2,True,S -> B -> E -> G -> J -> T
+1,H,MOEA/D,5.8931,1,1,True,S -> B -> E -> G -> J -> T
+2,"G, I",NSGA-II,0.6225,1,1,True,S -> C -> F -> H -> K -> T
+2,"G, I",MOPSO,4.5493,1,1,True,S -> C -> F -> H -> K -> T
+2,"G, I",MOEA/D,6.0702,1,1,True,S -> C -> F -> H -> K -> T
+3,"D, E, L",NSGA-II,0.3986,1,1,True,S -> C -> F -> H -> K -> T
+3,"D, E, L",MOPSO,3.3261,1,1,True,S -> C -> F -> H -> K -> T
+3,"D, E, L",MOEA/D,5.0962,1,1,True,S -> C -> F -> H -> K -> T
+4,"A, F, G, L",NSGA-II,0.5358,2,2,True,S -> B -> E -> H -> K -> T
+4,"A, F, G, L",MOPSO,4.1298,2,2,True,S -> B -> E -> H -> K -> T
+4,"A, F, G, L",MOEA/D,4.9593,2,2,True,S -> B -> E -> I -> K -> T
