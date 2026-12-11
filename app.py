@@ -4,6 +4,7 @@ import networkx as nx
 import plotly.graph_objects as go
 
 from network.topology import create_network, get_shortest_path
+from optimization.nsga2 import run_nsga2
 
 
 # ==================================================
@@ -53,7 +54,7 @@ if "healed" not in st.session_state:
 
 def calculate_route_details(graph, path):
     """
-    Calculate the total routing cost and individual
+    Calculate total routing cost and individual
     edge costs for a given path.
     """
 
@@ -64,12 +65,10 @@ def calculate_route_details(graph, path):
     total_cost = 0
 
     for i in range(len(path) - 1):
-
         u = path[i]
         v = path[i + 1]
 
         edge_cost = graph[u][v]["weight"]
-
         total_cost += edge_cost
 
         rows.append({
@@ -100,45 +99,28 @@ st.sidebar.markdown(
     "Simulate network faults and recovery."
 )
 
-if st.sidebar.button(
-    "Simulate Failure",
-    use_container_width=True
-):
+if st.sidebar.button("Simulate Failure", use_container_width=True):
 
     candidates = original_path[1:-1]
 
     if len(candidates) >= 2:
-
         st.session_state.failed_nodes = candidates[:2]
         st.session_state.healed = False
 
     else:
-
-        st.sidebar.warning(
-            "Not enough intermediate nodes."
-        )
+        st.sidebar.warning("Not enough intermediate nodes.")
 
 
-if st.sidebar.button(
-    "Run Self-Healing",
-    use_container_width=True
-):
+if st.sidebar.button("Run Self-Healing", use_container_width=True):
 
     if st.session_state.failed_nodes:
-
         st.session_state.healed = True
 
     else:
-
-        st.sidebar.warning(
-            "Simulate a failure first."
-        )
+        st.sidebar.warning("Simulate a failure first.")
 
 
-if st.sidebar.button(
-    "Restore Network",
-    use_container_width=True
-):
+if st.sidebar.button("Restore Network", use_container_width=True):
 
     st.session_state.failed_nodes = []
     st.session_state.healed = False
@@ -151,7 +133,6 @@ if st.sidebar.button(
 active_graph = G.copy()
 
 for node in st.session_state.failed_nodes:
-
     if node in active_graph:
         active_graph.remove_node(node)
 
@@ -164,19 +145,68 @@ network_connected = (
 
 
 # ==================================================
-# 7. RECOVERY ROUTING
+# 7. BASELINE AND NSGA-II RECOVERY CALCULATIONS
 # ==================================================
 
+# Initialize all recovery variables before visualization.
+
+baseline_recovery_path = []
 recovery_path = []
+
+baseline_details = []
+baseline_cost = 0
+
+recovery_details = []
+recovery_cost = 0
+
+selected_solution = None
+
+nsga_result = {
+    "pareto_solutions": [],
+    "selected_solution": None,
+    "candidate_count": 0
+}
 
 if st.session_state.healed and network_connected:
 
-    recovery_path = get_shortest_path(
+    # ----------------------------------------------
+    # Dijkstra baseline recovery
+    # ----------------------------------------------
+
+    baseline_recovery_path = get_shortest_path(
         active_graph,
         SOURCE,
         TARGET
     )
 
+    baseline_details, baseline_cost = calculate_route_details(
+        active_graph,
+        baseline_recovery_path
+    )
+
+    # ----------------------------------------------
+    # NSGA-II multi-objective optimization
+    # ----------------------------------------------
+
+    nsga_result = run_nsga2(
+        graph=active_graph,
+        source=SOURCE,
+        target=TARGET,
+        max_candidates=100,
+        population_size=80,
+        generations=100,
+        seed=42
+    )
+
+    selected_solution = nsga_result["selected_solution"]
+
+    if selected_solution is not None:
+        recovery_path = selected_solution["path"]
+
+    else:
+        # Use Dijkstra as a fallback if NSGA-II
+        # does not return a selected solution.
+        recovery_path = baseline_recovery_path
 
 recovery_details, recovery_cost = calculate_route_details(
     active_graph,
@@ -188,20 +218,27 @@ recovery_details, recovery_cost = calculate_route_details(
 # 8. NETWORK TOPOLOGY VISUALIZATION
 # ==================================================
 
+# IMPORTANT:
+# Visualization is deliberately placed here,
+# immediately after the title and introduction,
+# before Network Overview and all other sections.
+
 st.divider()
 
 st.subheader("Network Topology Visualization")
 
 st.markdown(
     """
-    The following graph displays the network connections.
+    The graph below displays the network connections.
     The original shortest path, failed nodes and recovery path
     are highlighted using different colours.
     """
 )
 
 
+# ----------------------------------------------
 # Calculate node positions
+# ----------------------------------------------
 
 pos = nx.spring_layout(
     G,
@@ -211,7 +248,7 @@ pos = nx.spring_layout(
 
 
 # ----------------------------------------------
-# CLASSIFY EDGES
+# Classify edges
 # ----------------------------------------------
 
 normal_edges = []
@@ -237,24 +274,20 @@ for u, v in G.edges():
         u in st.session_state.failed_nodes
         or v in st.session_state.failed_nodes
     ):
-
         normal_edges.append((u, v))
 
     elif edge in recovery_edge_set:
-
         recovery_edges.append((u, v))
 
     elif edge in original_edge_set:
-
         original_edges.append((u, v))
 
     else:
-
         normal_edges.append((u, v))
 
 
 # ----------------------------------------------
-# EDGE DRAWING HELPER
+# Edge drawing helper
 # ----------------------------------------------
 
 def create_edge_trace(edges, color, width, name):
@@ -289,7 +322,9 @@ def create_edge_trace(edges, color, width, name):
     )
 
 
+# ----------------------------------------------
 # Create edge traces
+# ----------------------------------------------
 
 normal_trace = create_edge_trace(
     normal_edges,
@@ -314,7 +349,7 @@ recovery_trace = create_edge_trace(
 
 
 # ----------------------------------------------
-# NODE DRAWING
+# Node drawing
 # ----------------------------------------------
 
 node_x = []
@@ -373,7 +408,7 @@ node_trace = go.Scatter(
 
 
 # ----------------------------------------------
-# FINAL GRAPH
+# Final graph
 # ----------------------------------------------
 
 fig = go.Figure(
@@ -414,7 +449,7 @@ st.plotly_chart(
 
 
 # ----------------------------------------------
-# GRAPH LEGEND
+# Graph legend
 # ----------------------------------------------
 
 st.markdown(
@@ -424,7 +459,7 @@ st.markdown(
     - <span style="color:dodgerblue">● Blue</span> — Original shortest path
     - <span style="color:red">● Red</span> — Failed node
     - <span style="color:lime">● Green</span> — Recovery path
-    - <span style="color:gray">● Grey</span> — Other operational nodes
+    - <span style="color:gray">● Grey</span> — Other operational links
     """,
     unsafe_allow_html=True
 )
@@ -507,10 +542,6 @@ if original_path:
 
     st.code(" → ".join(original_path))
 
-    # ----------------------------------------------
-    # COST CALCULATION EXPLANATION
-    # ----------------------------------------------
-
     st.markdown("#### How is the initial cost calculated?")
 
     st.write(
@@ -555,9 +586,7 @@ if original_path:
 
 else:
 
-    st.error(
-        "No initial route exists between S and T."
-    )
+    st.error("No initial route exists between S and T.")
 
 
 # ==================================================
@@ -615,95 +644,174 @@ if (
 ):
 
     st.info(
-        "Click 'Run Self-Healing' in the sidebar to calculate "
-        "a new route that avoids failed nodes."
+        "Click 'Run Self-Healing' in the sidebar to start "
+        "baseline and NSGA-II recovery."
     )
 
 
 if st.session_state.healed:
 
-    if recovery_path:
+    if not network_connected:
 
-        st.success(
-            "An alternative recovery route has been found!"
+        st.error(
+            "Self-healing could not find a route because "
+            "the source and destination are disconnected."
         )
 
-        st.markdown("**Recovery Path:**")
+    elif recovery_path:
 
-        st.code(" → ".join(recovery_path))
+        if selected_solution is not None:
 
-        col1, col2, col3 = st.columns(3)
-
-        col1.metric(
-            "Original Path Cost",
-            original_cost
-        )
-
-        col2.metric(
-            "Recovery Path Cost",
-            recovery_cost
-        )
-
-        col3.metric(
-            "Recovery Hops",
-            len(recovery_path) - 1
-        )
-
-        # ------------------------------------------
-        # RECOVERY COST BREAKDOWN
-        # ------------------------------------------
-
-        st.markdown("#### Recovery path cost calculation")
-
-        st.table(recovery_details)
-
-        recovery_expression = " + ".join(
-            str(row["Weight"]) for row in recovery_details
-        )
-
-        st.success(
-            f"Recovery Cost = {recovery_expression} = {recovery_cost}"
-        )
-
-        # ------------------------------------------
-        # COST COMPARISON
-        # ------------------------------------------
-
-        st.markdown("#### Original vs Recovery Cost")
-
-        difference = recovery_cost - original_cost
-
-        if difference > 0:
-
-            st.write(
-                f"The recovery route costs {difference} more "
-                "routing-cost units than the original route."
+            st.success(
+                "NSGA-II successfully selected an optimized recovery route!"
             )
 
-        elif difference < 0:
-
-            st.write(
-                f"The recovery route costs {abs(difference)} fewer "
-                "routing-cost units than the original route."
-            )
+            st.markdown("### Selected NSGA-II Recovery Path")
 
         else:
 
-            st.write(
-                "Both routes have the same routing cost."
+            st.warning(
+                "NSGA-II did not return a selected solution. "
+                "The Dijkstra recovery route is being displayed instead."
             )
+
+            st.markdown("### Dijkstra Fallback Recovery Path")
+
+        st.code(" → ".join(recovery_path))
+
+        # ------------------------------------------
+        # Baseline vs optimized routing
+        # ------------------------------------------
+
+        st.markdown("### Dijkstra vs NSGA-II")
+
+        col1, col2 = st.columns(2)
+
+        col1.metric(
+            "Dijkstra Recovery Cost",
+            baseline_cost
+        )
+
+        col2.metric(
+            "Selected Recovery Route Cost",
+            recovery_cost
+        )
+
+        st.write(
+            f"Number of candidate routes evaluated: "
+            f"{nsga_result['candidate_count']}"
+        )
+
+        # ------------------------------------------
+        # Objective values
+        # ------------------------------------------
+
+        if selected_solution is not None:
+
+            metrics = selected_solution["metrics"]
+
+            st.markdown("### Optimized Route Performance")
+
+            objective_rows = [
+                {
+                    "Objective": "Latency",
+                    "Value": round(metrics["Latency"], 4),
+                    "Goal": "Minimize"
+                },
+                {
+                    "Objective": "Energy Consumption",
+                    "Value": round(metrics["Energy"], 4),
+                    "Goal": "Minimize"
+                },
+                {
+                    "Objective": "Network Resilience",
+                    "Value": f"{metrics['Resilience'] * 100:.2f}%",
+                    "Goal": "Maximize"
+                },
+                {
+                    "Objective": "Estimated Recovery Time",
+                    "Value": round(metrics["Recovery Time"], 4),
+                    "Goal": "Minimize"
+                },
+                {
+                    "Objective": "Communication Overhead",
+                    "Value": metrics["Communication Overhead"],
+                    "Goal": "Minimize"
+                }
+            ]
+
+            st.table(objective_rows)
+
+            # --------------------------------------
+            # Pareto front
+            # --------------------------------------
+
+            st.markdown("### NSGA-II Pareto Solutions")
+
+            pareto_solutions = nsga_result["pareto_solutions"]
+
+            pareto_rows = []
+
+            for index, solution in enumerate(pareto_solutions):
+
+                route_metrics = solution["metrics"]
+
+                pareto_rows.append({
+                    "Solution": index + 1,
+                    "Route": " → ".join(solution["path"]),
+                    "Latency": round(route_metrics["Latency"], 3),
+                    "Energy": round(route_metrics["Energy"], 3),
+                    "Resilience (%)": round(
+                        route_metrics["Resilience"] * 100, 2
+                    ),
+                    "Recovery Time": round(
+                        route_metrics["Recovery Time"], 3
+                    ),
+                    "Communication Overhead": (
+                        route_metrics["Communication Overhead"]
+                    )
+                })
+
+            if pareto_rows:
+
+                st.dataframe(
+                    pareto_rows,
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                st.caption(
+                    "The Pareto solutions represent non-dominated routes: "
+                    "improving one objective may worsen another."
+                )
+
+            else:
+
+                st.info("No Pareto solutions were returned.")
+
+        # ------------------------------------------
+        # Cost comparison
+        # ------------------------------------------
+
+        st.markdown("### Routing Cost Comparison")
 
         comparison_fig = go.Figure(
             data=[
                 go.Bar(
-                    x=["Original Path", "Recovery Path"],
-                    y=[original_cost, recovery_cost],
+                    x=[
+                        "Dijkstra",
+                        "Selected Recovery"
+                    ],
+                    y=[
+                        baseline_cost,
+                        recovery_cost
+                    ],
                     marker_color=[
                         "dodgerblue",
                         "lime"
                     ],
                     text=[
-                        str(original_cost),
+                        str(baseline_cost),
                         str(recovery_cost)
                     ],
                     textposition="auto"
@@ -712,7 +820,7 @@ if st.session_state.healed:
         )
 
         comparison_fig.update_layout(
-            title="Routing Cost Comparison",
+            title="Baseline vs Selected Recovery Routing Cost",
             template="plotly_dark",
             yaxis_title="Total Routing Cost",
             height=350
@@ -725,9 +833,7 @@ if st.session_state.healed:
 
     else:
 
-        st.error(
-            "Self-healing could not find an alternative route."
-        )
+        st.error("No recovery route could be found.")
 
 
 # ==================================================
@@ -760,16 +866,22 @@ with st.expander("Project Methodology: How the simulator works"):
         The simulator checks whether the source can still
         communicate with the destination.
 
-        **Stage 5 — Recovery**
+        **Stage 5 — Baseline Recovery**
 
-        Dijkstra's algorithm is applied again to the remaining
-        operational network to find an alternative route.
+        Dijkstra's algorithm finds an alternative route after
+        the failed nodes are removed.
 
-        **Stage 6 — Evaluation**
+        **Stage 6 — Multi-Objective Optimization**
 
-        Original and recovery routing costs are compared.
+        NSGA-II, implemented using pymoo, evaluates feasible
+        recovery routes against five objectives: latency,
+        energy consumption, resilience, recovery time and
+        communication overhead.
 
-        Multi-objective optimization using NSGA-II will be
-        integrated separately.
+        **Stage 7 — Performance Evaluation**
+
+        The selected NSGA-II solution is compared with the
+        Dijkstra baseline, and the Pareto-optimal solutions
+        are displayed.
         """
     )
